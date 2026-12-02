@@ -39,7 +39,8 @@ licenseReport {
 buildscript {
     repositories {
         mavenCentral()
-        maven { url = uri("https://maven.taktik.be/content/groups/public") }
+        maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure") }
+        maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure-public") }
     }
     dependencies {
         classpath("com.taktik.gradle:gradle-plugin-maven-repository:1.0.7")
