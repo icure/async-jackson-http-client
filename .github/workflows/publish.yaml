@@ -31,7 +31,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # Last tag X.Y + number of commits since it as patch, then the commit hash: tag 0.2 + 7 commits -> 0.2.7-g0123456789.
       # A tag X.Y.Z with Z > 0 gets the distance appended to Z, as the former taktik git-version plugin did.
