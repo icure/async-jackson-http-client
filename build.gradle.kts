@@ -26,59 +26,92 @@ val nettyVersion = "4.1.122.Final"
 val kotestVersion = "5.9.1"
 
 plugins {
-    kotlin("jvm") version "1.8.10"
-    id("com.taktik.gradle.maven-repository") version "1.0.7"
-    id("com.taktik.gradle.git-version") version "2.0.8-gb47b2d0e35"
-    id("com.github.jk1.dependency-license-report") version "2.0"
+	kotlin("jvm") version "1.8.10"
+	`maven-publish`
+	id("com.github.jk1.dependency-license-report") version "2.0"
 }
 
 licenseReport {
-    renderers = arrayOf<ReportRenderer>(CsvReportRenderer())
+	renderers = arrayOf<ReportRenderer>(CsvReportRenderer())
 }
 
 buildscript {
-    repositories {
-        mavenCentral()
-        maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure") }
-        maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure-public") }
-    }
-    dependencies {
-        classpath("com.taktik.gradle:gradle-plugin-maven-repository:1.0.7")
-        classpath("com.taktik.gradle:gradle-plugin-git-version:2.0.8-gb47b2d0e35")
-    }
+	repositories {
+		mavenCentral()
+		maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure") }
+		maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure-public") }
+	}
 }
 
-val gitVersion: String? by project
 group = "io.icure"
-version = gitVersion ?: "0.0.1-SNAPSHOT"
+// Computed from git by the publish workflow and passed with -PgitVersion=...
+version = providers.gradleProperty("gitVersion").orNull ?: "0.0.1-SNAPSHOT"
 
+tasks.jar {
+	manifest { attributes("Implementation-Version" to project.version) }
+}
+
+repositories {
+	mavenLocal()
+	mavenCentral()
+	maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure") }
+	maven { url = uri("https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure-public") }
+}
 
 dependencies {
-    implementation(group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version = kotlinVersion)
-    implementation(group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version = kotlinCoroutinesVersion)
-    implementation(group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-reactor", version = kotlinCoroutinesVersion)
-    implementation(group = "io.projectreactor.netty", name = "reactor-netty", version = reactorNettyVersion)
-    implementation(group = "com.fasterxml.jackson.core", name = "jackson-databind", version = jacksonVersion)
-    implementation(group = "org.apache.httpcomponents", name = "httpclient", version = "4.5.14")
+	implementation(group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version = kotlinVersion)
+	implementation(group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version = kotlinCoroutinesVersion)
+	implementation(group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-reactor", version = kotlinCoroutinesVersion)
+	implementation(group = "io.projectreactor.netty", name = "reactor-netty", version = reactorNettyVersion)
+	implementation(group = "com.fasterxml.jackson.core", name = "jackson-databind", version = jacksonVersion)
+	implementation(group = "org.apache.httpcomponents", name = "httpclient", version = "4.5.14")
 
-    testImplementation(group = "io.kotest", name = "kotest-runner-junit5", version = kotestVersion)
-    testImplementation(group = "io.kotest", name = "kotest-assertions-core", version = kotestVersion)
-    testImplementation(group = "com.fasterxml.jackson.module", name = "jackson-module-kotlin", version = jacksonVersion)
-    testImplementation(group = "com.fasterxml.jackson.datatype", name = "jackson-datatype-jsr310", version = jacksonVersion)
+	testImplementation(group = "io.kotest", name = "kotest-runner-junit5", version = kotestVersion)
+	testImplementation(group = "io.kotest", name = "kotest-assertions-core", version = kotestVersion)
+	testImplementation(group = "com.fasterxml.jackson.module", name = "jackson-module-kotlin", version = jacksonVersion)
+	testImplementation(group = "com.fasterxml.jackson.datatype", name = "jackson-datatype-jsr310", version = jacksonVersion)
 }
 
 tasks.withType<Test> {
-    useJUnitPlatform()
+	useJUnitPlatform()
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
+	sourceCompatibility = JavaVersion.VERSION_17
+	targetCompatibility = JavaVersion.VERSION_17
+	withSourcesJar()
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile> {
-    kotlinOptions {
-        freeCompilerArgs = listOf("-Xjsr305=strict")
-        jvmTarget = "17"
-    }
+	kotlinOptions {
+		freeCompilerArgs = listOf("-Xjsr305=strict")
+		jvmTarget = "17"
+	}
+}
+
+publishing {
+	publications {
+		create<MavenPublication>("maven") {
+			from(components["java"])
+		}
+	}
+	repositories {
+		// iCure's public Maven repository in Google Artifact Registry.
+		maven {
+			name = "ArtifactRegistry"
+			url = uri(
+				providers.gradleProperty("garMavenRepository").orNull
+					?: "https://europe-west1-maven.pkg.dev/taktik-icure/maven-icure-public"
+			)
+			// Artifact Registry's password authentication: a service-account key, base64-encoded.
+			// The publish workflow derives it from the GCP_SA_KEY secret.
+			credentials {
+				username = "_json_key_base64"
+				password = providers.environmentVariable("GAR_SA_KEY_BASE64").orNull
+			}
+			authentication {
+				create<BasicAuthentication>("basic")
+			}
+		}
+	}
 }
