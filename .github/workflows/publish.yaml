@@ -15,7 +15,8 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # write: to create the GitHub release and its tag.
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -30,14 +31,15 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # Last tag X.Y + number of commits since it as patch, then the commit hash: tag 0.2 + 7 commits -> 0.2.7-g0123456789.
       # A tag X.Y.Z with Z > 0 gets the distance appended to Z, as the former taktik git-version plugin did.
+      # Release tags created below (X.Y.Z-g<hash>) are excluded, so the version keeps counting from the last X.Y tag.
       - name: Compute version
         id: version
         run: |
-          DESCRIBE="$(git describe --tags --abbrev=10 --long)"
+          DESCRIBE="$(git describe --tags --abbrev=10 --long --exclude '*-g*')"
           if [[ "$DESCRIBE" =~ ^(.*)-([0-9]+)-g([0-9a-f]+)$ ]]; then
             TAG="${BASH_REMATCH[1]}"; DISTANCE="${BASH_REMATCH[2]}"; HASH="${BASH_REMATCH[3]}"
           else
@@ -62,3 +64,9 @@ jobs:
           echo "::add-mask::$GAR_SA_KEY_BASE64"
           export GAR_SA_KEY_BASE64
           ./gradlew publishAllPublicationsToArtifactRegistryRepository -x test --no-daemon -PgitVersion="$VERSION"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
